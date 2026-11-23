@@ -160,6 +160,7 @@ namespace trutility
         private ContextMenuStrip _menu;
         /// A rebuild that finished while the menu was open, applied when it closes.
         private Action _pendingMenu;
+        private SettingsDialog _settingsDialog;
         private MenuSearchBox _search;
         private readonly Control _invokeHelper;
         private readonly GlobalHotkey _hotkey;
@@ -1001,6 +1002,16 @@ namespace trutility
 
         private void OnSettings(object sender, EventArgs e)
         {
+            // The tray menu still works while the dialog is open; a second
+            // click brings the open one forward instead of stacking another.
+            if (_settingsDialog != null)
+            {
+                if (_settingsDialog.WindowState == FormWindowState.Minimized)
+                    _settingsDialog.WindowState = FormWindowState.Normal;
+                _settingsDialog.Activate();
+                return;
+            }
+
             // Released while the dialog is open, so pressing the current
             // combination in the hotkey box reaches the box instead of
             // opening the menu.
@@ -1008,7 +1019,15 @@ namespace trutility
 
             using (SettingsDialog dlg = new SettingsDialog(RootsLib.GetUserRoot(), RefreshMenu, BuildMenuAsync))
             {
-                dlg.ShowDialog();
+                _settingsDialog = dlg;
+                try
+                {
+                    dlg.ShowDialog();
+                }
+                finally
+                {
+                    _settingsDialog = null;
+                }
                 ApplyHotkey(tellUser: true);
                 // A new folder location or a display change both need a rebuild;
                 // for a new location it also creates the folder and re-points
