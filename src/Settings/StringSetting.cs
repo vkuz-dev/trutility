@@ -13,8 +13,8 @@ namespace trutility.Settings
         /// default, which means no filter at all.
         public static readonly StringSetting ExtensionFilter = new StringSetting("ExtensionFilter", "");
 
-        /// The key combination that opens the menu, e.g. "Ctrl+Alt+S", in the form GlobalHotkey.Parse reads. Empty means no hotkey.
-        public static readonly StringSetting Hotkey = new StringSetting("Hotkey", "Ctrl+Alt+S");
+        /// The key combination that opens the menu, e.g. "Ctrl+Shift+Space", in the form GlobalHotkey.Parse reads.
+        public static readonly StringSetting Hotkey = new StringSetting("Hotkey", "");
 
         private readonly string _valueName;
         private readonly string _default;

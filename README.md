@@ -23,7 +23,7 @@ trutility turns the contents of watched folders into a searchable tray menu. Add
 
 ## Getting started
 
-1. Run `trutility.exe`. The first time, a welcome window shows where your folder is and how to start trutility with Windows and keep its icon visible.
+1. Run `trutility.exe`. The first time, a welcome window shows where your folder is and how to start trutility with Windows and keep its icon visible. You can also set a hotkey to open the menu.
 2. Open the tray menu and choose **Settings** if you want to change its defaults.
 3. Add files, shortcuts, or folders to your personal trutility folder: `%LOCALAPPDATA%\trutility\` (`Documents\trutility\` for the Microsoft Store version)
 4. Open the tray menu. The items you added appear automatically.
@@ -263,7 +263,7 @@ Administrators can configure settings under `HKLM\SOFTWARE\trutility`.
 |`SearchDelayMs`|`REG_DWORD`|Delay after typing, in milliseconds. `0` restores the default of 1000.|
 |`ConfirmDeleteFiles`|`REG_DWORD`|Controls confirmation before deleting a file or shortcut.|
 |`ConfirmDeleteFolders`|`REG_DWORD`|Controls confirmation before deleting a real folder.|
-|`Hotkey`|`REG_SZ`|Menu hotkey, such as `Ctrl+Alt+S`. Empty means no hotkey.|
+|`Hotkey`|`REG_SZ`|Menu hotkey, such as `Ctrl+Shift+Space`. Empty, the default, means no hotkey.|
 |`HotkeyMenuPosition`|`REG_DWORD`|Position: `0` bottom right, `1` bottom left, `2` top right, `3` top left, `4` mouse cursor.|
 |`Theme`|`REG_DWORD`|Menu look: `1` Classic, `2` Windows 11 light, `3` Windows 11 dark, `4` follow the system's app mode. Defaults to `4` on Windows 11 and Server 2025. Earlier Windows always uses Classic.|
 

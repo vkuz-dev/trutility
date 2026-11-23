@@ -234,7 +234,10 @@ namespace trutility
                 {
                     // Clone immediately - the bitmap must not reference
                     // the HICON after DestroyIcon is called in finally.
-                    return new Bitmap(icon.ToBitmap());
+                    using (Bitmap raw = icon.ToBitmap())
+                    {
+                        return new Bitmap(raw);
+                    }
                 }
             }
             catch (Exception ex)

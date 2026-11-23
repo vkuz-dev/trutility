@@ -158,6 +158,8 @@ namespace trutility
         // ── UI components ─────────────────────────────────────────────────────
         private readonly NotifyIcon _notifyIcon;
         private ContextMenuStrip _menu;
+        /// A rebuild that finished while the menu was open, applied when it closes.
+        private Action _pendingMenu;
         private MenuSearchBox _search;
         private readonly Control _invokeHelper;
         private readonly GlobalHotkey _hotkey;
@@ -243,6 +245,10 @@ namespace trutility
                 if (dlg.UserRootChanged)
                 {
                     BuildMenuAsync();
+                }
+                if (dlg.HotkeyChanged)
+                {
+                    ApplyHotkey(tellUser: true);
                 }
                 if (dlg.OpenSettings)
                 {
@@ -342,26 +348,8 @@ namespace trutility
         // ── Folder setup ──────────────────────────────────────────────────────
 
         /// <summary>
-        /// Creates the folder belonging to the user, and the built-in global
-        /// folder when trutility picked that location itself.
-
+        /// Creates the folder belonging to the user.
         /// </summary>
-        private static void EnsureFoldersExist(IReadOnlyList<Root> globalRoots, Root userRoot)
-        {
-            foreach (Root root in globalRoots)
-            {
-                if (root.IsBuiltIn)
-                {
-                    TryCreateDirectory(root.Path);
-                }
-            }
-
-            if (userRoot != null)
-            {
-                TryCreateDirectory(userRoot.Path);
-            }
-        }
-
         private static void TryCreateDirectory(string path)
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -421,7 +409,7 @@ namespace trutility
 
             IReadOnlyList<Root> globalRoots = RootsLib.GetGlobalRoots();
             Root userRoot = RootsLib.GetUserRoot();
-            EnsureFoldersExist(globalRoots, userRoot);
+            TryCreateDirectory(userRoot?.Path);
 
             // Categories are hide lists, and mean nothing once only the custom
             // list is shown.
@@ -448,7 +436,11 @@ namespace trutility
                     : ScanTree(globalRoots, userRoot, filterSearch ? filter : null, showOnlyListed, out _, out _);
                 searchIndex = MenuSearch.Index(searchTree);
             }
+            // Checked here, not on the UI thread: a missing share waits out the
+            // SMB timeout.
             List<string> watchPaths = CollectWatchPaths(globalRoots, userRoot, followedFolders);
+            List<string> reachable = watchPaths.Where(Directory.Exists).ToList();
+            bool anyUnreachable = reachable.Count < watchPaths.Count;
             string userRootPath = userRoot.Path;
 
             // A newer rebuild started while this one scanned. Its result is the
@@ -459,9 +451,18 @@ namespace trutility
             {
                 if (token.IsCancellationRequested) return;
 
-                ApplyNewMenu(tree, searchIndex);
+                // Swapping an open menu would close it under the user's hands.
+                // The newest result waits for it to close.
+                if (_menu != null && _menu.Visible)
+                {
+                    _pendingMenu = () => ApplyNewMenu(tree, searchIndex);
+                }
+                else
+                {
+                    ApplyNewMenu(tree, searchIndex);
+                }
                 ReportAccessErrors(accessErrors, userRootPath);
-                SyncWatchers(watchPaths);
+                SyncWatchers(reachable, anyUnreachable);
             }));
 
             // The menu is already usable at this point; this only fills the
@@ -542,6 +543,13 @@ namespace trutility
             List<string> paths = new List<string>();
             foreach (Root root in globalRoots)
             {
+                // Most machines never get the built-in shared folder; missing,
+                // it would keep recovery polling on forever. Created later, it
+                // shows up after a restart or Refresh.
+                if (root.IsBuiltIn && !Directory.Exists(root.Path))
+                {
+                    continue;
+                }
                 paths.Add(root.Path);
             }
             if (userRoot != null)
@@ -580,6 +588,15 @@ namespace trutility
                 FillIcons(newMenu.Items);
             };
 
+            // Posted, so the clicked item's own handler runs before its menu is disposed.
+            newMenu.Closed += (s, e) =>
+            {
+                Action pending = _pendingMenu;
+                _pendingMenu = null;
+                if (pending != null) _invokeHelper.BeginInvoke(pending);
+            };
+
+            _pendingMenu = null;
             ContextMenuStrip old = _menu;
             _menu = newMenu;
             _search = search;
@@ -789,22 +806,27 @@ namespace trutility
 
         // ── File operations ───────────────────────────────────────────────────
 
+        /// Off the UI thread: a shortcut into an offline share waits out the
+        /// network timeout inside Process.Start.
         private void LaunchFile(string path, bool runas)
         {
-            try
+            Task.Run(() =>
             {
-                ProcessStartInfo psi = new ProcessStartInfo(path)
+                try
                 {
-                    UseShellExecute = true,
-                    Verb = runas ? "runas" : ""
-                };
-                Process.Start(psi);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Could not launch:\n{path}\n\n{ex.Message}",
-                    "trutility", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
+                    ProcessStartInfo psi = new ProcessStartInfo(path)
+                    {
+                        UseShellExecute = true,
+                        Verb = runas ? "runas" : ""
+                    };
+                    Process.Start(psi);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Could not launch:\n{path}\n\n{ex.Message}",
+                        "trutility", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            });
         }
 
         /// Middle-click: a shortcut shows where it points, anything else shows itself.
@@ -1021,7 +1043,7 @@ namespace trutility
         /// is what eventually picks up a department share that was offline when
         /// trutility started.
         /// </summary>
-        private void SyncWatchers(List<string> paths)
+        private void SyncWatchers(List<string> paths, bool anyUnreachable)
         {
             HashSet<string> wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string path in paths)
@@ -1056,13 +1078,11 @@ namespace trutility
                 _watchers[path] = watcher;
             }
 
-            SetRecoveryPolling(unwatched > 0);
+            SetRecoveryPolling(unwatched > 0 || anyUnreachable);
         }
 
         private FileSystemWatcher CreateWatcher(string path)
         {
-            if (!Directory.Exists(path)) return null;
-
             try
             {
                 FileSystemWatcher w = new FileSystemWatcher(path)

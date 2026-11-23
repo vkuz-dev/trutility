@@ -10,12 +10,16 @@ namespace trutility
     /// Shown once, on the first run: where the user's folder is, and how to
     /// start trutility with Windows and keep its icon visible. The package
     /// cannot do either of the last two itself, so it links to Windows
-    /// Settings where the unpackaged build offers a checkbox.
+    /// Settings where the unpackaged build offers a checkbox. Last, an optional
+    /// hotkey: there is none by default.
     /// </summary>
     internal sealed class WelcomeDialog : Form
     {
         /// Set when Finish saved a different folder, which needs a menu rebuild.
         public bool UserRootChanged { get; private set; }
+
+        /// Set when Finish saved a different hotkey, which needs registering.
+        public bool HotkeyChanged { get; private set; }
 
         /// Set when the user asked to carry on in the Settings dialog.
         public bool OpenSettings { get; private set; }
@@ -26,6 +30,8 @@ namespace trutility
         private CheckBox _chkStartup;
         private CheckBox _chkTrayPin;
         private CheckBox _chkShell;
+        private CheckBox _chkHotkey;
+        private HotkeyBox _hotkeyBox;
 
         public WelcomeDialog()
         {
@@ -41,7 +47,7 @@ namespace trutility
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
             TableLayoutPanel layout = SettingsDialog.NewColumn(
-                BuildIntro(), BuildFolderGroup(), BuildStartupGroup(), BuildTrayGroup(), BuildShellGroup(), BuildButtons());
+                BuildIntro(), BuildFolderGroup(), BuildStartupGroup(), BuildTrayGroup(), BuildShellGroup(), BuildHotkeyGroup(), BuildButtons());
             layout.Padding = new Padding(12);
             Controls.Add(layout);
         }
@@ -169,6 +175,26 @@ namespace trutility
                 _chkShell));
         }
 
+        private Control BuildHotkeyGroup()
+        {
+            bool managed = StringSetting.Hotkey.IsManagedByPolicy();
+            Keys current = GlobalHotkey.Parse(StringSetting.Hotkey.Value());
+
+            _chkHotkey = SettingsDialog.NewSetting("Open the menu with a hotkey", current != Keys.None, managed);
+            _hotkeyBox = new HotkeyBox { Keys = current, Width = 160, Enabled = !managed && current != Keys.None };
+            _chkHotkey.CheckedChanged += (s, e) =>
+            {
+                _hotkeyBox.Enabled = _chkHotkey.Checked;
+                if (_chkHotkey.Checked) _hotkeyBox.Focus();
+            };
+
+            return SettingsDialog.NewGroup("5. Hotkey", NewStack(
+                NewText("Tick the box, click the field and press the keys you want, such as Ctrl+Shift+Space. " +
+                        "If your keyboard has an AltGr key, avoid Ctrl+Alt combinations: they can stop you typing a letter."),
+                _chkHotkey,
+                _hotkeyBox));
+        }
+
         private Control BuildButtons()
         {
             Button settings = new Button { Text = "Go to settings", AutoSize = true, MinimumSize = new Size(100, 26) };
@@ -216,6 +242,12 @@ namespace trutility
                 if (_chkShell.Checked) TrayApplication.RegisterShellVerb();
                 else TrayApplication.UnregisterShellVerb();
                 ToggleSetting.AddToShell.SaveIfChanged(_chkShell.Checked);
+            }
+
+            if (_chkHotkey.Enabled)
+            {
+                Keys keys = _chkHotkey.Checked ? _hotkeyBox.Keys : Keys.None;
+                HotkeyChanged = StringSetting.Hotkey.SaveIfChanged(GlobalHotkey.Format(keys));
             }
 
             if (_chkTrayPin != null && _chkTrayPin.Enabled)

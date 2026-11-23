@@ -113,7 +113,7 @@ namespace trutility
                 // Read on every open, like the focus setting below.
                 _debounce.Interval = Settings.NumberSetting.SearchDelayMs.Value();
 
-                // Off by default, so the menu keeps working like any other with
+                // On by default. Off, the menu keeps working like any other with
                 // the keyboard; clicking the box is enough to start searching.
                 // Read on every open, so changing it needs no rebuild.
                 if (Settings.ToggleSetting.FocusSearch.IsOn())
