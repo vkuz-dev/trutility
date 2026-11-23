@@ -189,8 +189,7 @@ namespace trutility
             };
 
             return SettingsDialog.NewGroup("5. Hotkey", NewStack(
-                NewText("Tick the box, click the field and press the keys you want, such as Ctrl+Shift+Space. " +
-                        "If your keyboard has an AltGr key, avoid Ctrl+Alt combinations: they can stop you typing a letter."),
+                NewText("Check the box, click the field belowand press the keys you want, such as Ctrl+Shift+Space."),
                 _chkHotkey,
                 _hotkeyBox));
         }
